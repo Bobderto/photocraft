@@ -189,6 +189,14 @@ pub(crate) fn smart_render_need(bytes: &[u8]) -> u64 {
     source_pixels(bytes).saturating_mul(SMART_RENDER_BYTES_PER_PX.saturating_add(layers))
 }
 
+/// Placed PDFs decode the source and render a separate raster sized by the stored frame.
+/// Stack Mode also holds a rendered input while building the combined output.
+pub(crate) fn placed_pdf_render_need(bytes: &[u8], (width, height): (f64, f64), stacked: bool) -> u64 {
+    let pixels = (width.ceil() as u64).saturating_mul(height.ceil() as u64);
+    let bytes_per_pixel = SMART_RENDER_BYTES_PER_PX + if stacked { COMPOSITE_BYTES_PER_PX } else { 0 };
+    smart_render_need(bytes).saturating_add(pixels.saturating_mul(bytes_per_pixel))
+}
+
 /// Image Size to `nw` x `nh`: the resampled pixel surfaces and masks (each layer's tiles scaled
 /// by the change of area, capped at a full canvas) in the document's pixel size, plus every
 /// distinct embedded smart object re-rendered from its source at once.

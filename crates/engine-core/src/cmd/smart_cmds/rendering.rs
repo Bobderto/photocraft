@@ -16,8 +16,13 @@ pub fn stack_image(file_name: &str, bytes: &[u8], fmt: PixelFormat, mode: photoc
     stack_image_classified(file_name, bytes, fmt, mode, None)
 }
 
-fn stack_image_classified(file_name: &str, bytes: &[u8], fmt: PixelFormat, mode: photocraft_doc::StackMode, svg: Option<bool>) -> Result<SourceImage> {
-    use photocraft_algo::stack::Stat;
+pub(super) fn stack_image_classified(
+    file_name: &str,
+    bytes: &[u8],
+    fmt: PixelFormat,
+    mode: photocraft_doc::StackMode,
+    svg: Option<bool>,
+) -> Result<SourceImage> {
     let mut key = cache_key(bytes, fmt);
     // Keep the filename in the key because fallback import uses it to choose a format.
     // Use a separate domain from entries that predate plain SVG completeness checks.
@@ -27,6 +32,13 @@ fn stack_image_classified(file_name: &str, bytes: &[u8], fmt: PixelFormat, mode:
     }
     let svg = svg.unwrap_or_else(|| photocraft_io::svg::is_svg(bytes));
     let doc = super::decode_source_classified(file_name, bytes, svg)?;
+    let img = stack_document(&doc, fmt, mode, svg)?;
+    cache_put(key, img.clone());
+    Ok(img)
+}
+
+pub(super) fn stack_document(doc: &Document, fmt: PixelFormat, mode: photocraft_doc::StackMode, svg: bool) -> Result<SourceImage> {
+    use photocraft_algo::stack::Stat;
     let layers: &[Layer] = match doc.layers.as_slice() {
         [only] if only.is_group() => only.children().unwrap_or_default(),
         all => all,
@@ -68,9 +80,7 @@ fn stack_image_classified(file_name: &str, bytes: &[u8], fmt: PixelFormat, mode:
         photocraft_doc::StackMode::Variance => Stat::Variance,
     };
     let buf = photocraft_compose::Buffer { rect: bounds, px: photocraft_algo::stack::combine(&frames, stat) };
-    let img = SourceImage { surface: Arc::new(source_surface_from_buffer(&doc, &buf, fmt)?), bounds };
-    cache_put(key, img.clone());
-    Ok(img)
+    Ok(SourceImage { surface: Arc::new(source_surface_from_buffer(doc, &buf, fmt)?), bounds })
 }
 
 // ---------- rendering ----------
@@ -220,8 +230,7 @@ fn place_with_svg(
     let img = match sm.stack_mode {
         Some(mode) if is_svg => convert_svg_source(stack_image_classified(name, bytes, PixelFormat::RGBA32F, mode, Some(is_svg))?, doc)?,
         None if is_svg => svg(bytes, 1.0)?,
-        Some(mode) => stack_image_classified(name, bytes, fmt, mode, Some(is_svg))?,
-        None => placed_source_image(name, bytes, fmt, sm, Some(is_svg))?,
+        _ => placed_source_image(name, bytes, fmt, sm, Some(is_svg))?,
     };
     // The placed stage is unclipped: a large enough placement (an image scaled to fill a huge
     // frame) would otherwise fill memory before any allocation could fail.
@@ -355,8 +364,7 @@ pub(crate) fn source_box(doc: &Document, sm: &SmartObject) -> Option<[f64; 4]> {
     let fmt = doc.pixel_format();
     let r = match sm.stack_mode {
         None if photocraft_io::svg::is_svg(&bytes) => photocraft_io::svg::bounded_canvas_bounds(&bytes, 24_000_000).ok()?,
-        Some(mode) => stack_image(&name, &bytes, fmt, mode).ok()?.bounds,
-        None => placed_source_image(&name, &bytes, fmt, sm, None).ok()?.bounds,
+        _ => placed_source_image(&name, &bytes, fmt, sm, None).ok()?.bounds,
     };
     Some([f64::from(r.x0), f64::from(r.y0), f64::from(r.x1), f64::from(r.y1)])
 }

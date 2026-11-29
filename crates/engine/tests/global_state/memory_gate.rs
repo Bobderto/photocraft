@@ -113,6 +113,53 @@ fn smart_object_render_that_does_not_fit_is_refused_by_name() {
 }
 
 #[test]
+fn placed_pdf_render_reserves_memory_for_the_saved_frame() {
+    use std::sync::Arc;
+
+    use photocraft_doc::{Layer, LayerContent, SmartObject, SmartSource};
+    use photocraft_geom::Affine;
+    use photocraft_io::smart_map::{PlacedSpec, sold_bytes};
+
+    let room = Room::new(None);
+    let mut art = Session::new();
+    art.execute("file.new", json!({"width": 40, "height": 30, "background": "#336699"})).unwrap();
+    let source = &art.active().unwrap().doc;
+    let bytes = photocraft_io::export(source, "pdf", &Default::default()).unwrap().bytes;
+    let mut s = new_doc();
+    let doc = Arc::make_mut(s.active_mut().unwrap().doc_mut());
+    let transform = Affine::translate(0.0, 0.0);
+    let spec = PlacedSpec {
+        idnt: "placed",
+        placed: "placed",
+        transform,
+        perspective: None,
+        size: (f64::from(source.size.width) * 20.0, f64::from(source.size.height) * 20.0),
+        dpi: f64::from(source.resolution_dpi) * 20.0,
+        warp: None,
+        filter_fx: None,
+    };
+    let mut object = SmartObject::new(SmartSource::Embedded { file_name: "Art.pdf".into(), bytes: Arc::new(bytes) }, transform, None);
+    object.psd_raw = Some(Arc::new(sold_bytes(None, &spec, &mut vec![])));
+    let layer = Layer::new("Art", LayerContent::Smart(object));
+    let id = layer.id;
+    doc.layers.push(layer);
+    let before = state(&s);
+    room.set(Some(SMALL));
+    for mode in ["none", "mean"] {
+        let error = s.execute(&format!("layer.smartObjects.stackMode.{mode}"), json!({"layer": id.0})).unwrap_err().to_string();
+        assert!(error.contains("Not enough memory to render the smart object “Art.pdf”"), "{mode}: {error}");
+        assert_eq!(state(&s), before, "{mode}");
+        let LayerContent::Smart(object) = &s.active().unwrap().doc.layer(id).unwrap().content else { panic!("smart object") };
+        assert!(object.stack_mode.is_none() && object.cache.is_none(), "{mode}");
+    }
+
+    room.set(None);
+    s.execute("layer.smartObjects.stackMode.mean", json!({"layer": id.0})).unwrap();
+    let LayerContent::Smart(object) = &s.active().unwrap().doc.layer(id).unwrap().content else { panic!("smart object") };
+    assert!(object.cache.as_ref().is_some_and(|pixels| pixels.content_bounds().width() > 400));
+}
+
+#[test]
 fn layered_psd_is_refused_before_decode_without_changing_the_document() {
     use craft_psd::{Compression, LayerSpec, PixelData, PsdBuilder};
 

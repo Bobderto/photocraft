@@ -85,6 +85,23 @@ fn a_placed_ai_re_renders_in_its_frame() {
 }
 
 #[test]
+fn changing_stack_mode_keeps_the_placed_pdf_frame_and_applies_the_statistic() {
+    let (mut s, id) = placed((100.0, 50.0));
+    let frame = cache(&s, id).content_bounds();
+
+    for (mode, colour) in [("mean", RED), ("range", [0.0, 0.0, 0.0, 1.0]), ("none", RED), ("mean", RED)] {
+        s.execute(&format!("layer.smartObjects.stackMode.{mode}"), json!({"layer": id.0})).unwrap();
+        let pixels = cache(&s, id);
+        assert_eq!(pixels.content_bounds(), frame, "{mode}");
+        assert_eq!(pixels.pixel(70, 55), colour.to_vec(), "{mode}");
+
+        let doc = &s.active().unwrap().doc;
+        let object = smart(doc, id).unwrap();
+        assert_eq!(super::super::rendering::source_box(doc, object), Some([0.0, 0.0, 100.0, 50.0]), "{mode}");
+    }
+}
+
+#[test]
 fn toggling_a_smart_filter_keeps_a_full_page_pdf_in_its_placed_frame() {
     let (mut s, id) = placed((400.0, 300.0));
     let doc = Arc::make_mut(s.active_mut().unwrap().doc_mut());
