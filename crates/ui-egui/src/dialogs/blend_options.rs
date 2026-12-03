@@ -2,8 +2,9 @@
 //! Layers panel's, so a mode has one key and one shortcut everywhere. Fill, Stroke and Fade grey the modes the active
 //! document's colour mode and depth can't use (#13806, #14647).
 
+use craft::behavior::NumberCodec;
 use craft::ui::patterns::form_dialogs::{DialogFields, FieldValue, Param, ParamKind, ParamResult};
-use craft::ui::runtime::env::{Label, UnitKind};
+use craft::ui::runtime::env::{Env, Label, UnitKind};
 use craft::ui::runtime::memory::{MemoryStage, SaveKey, saved_value, set_saved_value};
 use photocraft_color::BlendMode;
 use serde_json::{Map, Value, json};
@@ -51,26 +52,35 @@ pub(crate) fn blend_mode(fields: &DialogFields, key: &str) -> BlendMode {
 /// `threshold` names Normal Threshold in Indexed Color and Bitmap documents, for Fill, whose Normal snaps there; Stroke
 /// blends Normal by its opacity and keeps the name.
 pub(crate) fn blending_rows(app: &PhotocraftApp, forced: Option<bool>, threshold: bool) -> Vec<Param> {
-    let reader = craft::ui::runtime::env::Env::of_root(app.ctx()).units().reader(None);
-    let decimal = reader.decimal_separator();
-    let opacity_codec = craft::behavior::NumberCodec::new(reader, 0).parse_with(move |text| opacity_typed(text, decimal));
     let mut preserve = Param::new(PRESERVE, tl!("Preserve Transparency"), ParamKind::bool(forced.unwrap_or(false)));
     if forced.is_some() {
         // No value enables it, so neither the user nor automation can change the target's state.
         preserve = preserve.enabled_when_in(PRESERVE, Vec::<FieldValue>::new()).not_remembered();
     }
-    vec![
-        Param::section(tl!("Blending")),
-        document_mode_param(app, tl!("Mode:"), threshold),
-        // Whole percents from 1 (New Layer's row starts at 0): a typed 0 is clamped to 1 with the range alert (#14649),
-        // and a typed fraction is rounded half up with the same alert, its Enter leaving the dialog open (#17483).
-        // The other separator is dropped and a second decimal symbol ends the number (#17484).
-        Param::new("opacity", tl!("Opacity:"), ParamKind::number(Some(1.0), Some(100.0), 100.0, 1.0, 0))
-            .unit(UnitKind::Percent)
-            .whole_only()
-            .codec(opacity_codec),
-        preserve,
-    ]
+    // The whole-number rule rounds and clamps with the dialog's integer alert (#14649, #17483).
+    let mut opacity = Param::new("opacity", tl!("Opacity:"), ParamKind::number(Some(1.0), Some(100.0), 100.0, 1.0, 0)).unit(UnitKind::Percent).whole_only();
+    let reader = Env::of_root(app.ctx()).units().reader(Some(UnitKind::Percent));
+    let decimal = reader.decimal_separator();
+    if matches!(decimal, ',' | '.') {
+        opacity = opacity.codec(NumberCodec::new(reader, 0).parse_with(move |text| opacity_typed(text, decimal)));
+    }
+    vec![Param::section(tl!("Blending")), document_mode_param(app, tl!("Mode:"), threshold), opacity, preserve]
+}
+
+/// Keep the digits and the regional decimal separator, then read the result as a percent (#17484).
+fn opacity_typed(text: &str, decimal: char) -> Option<f64> {
+    let number: String = text.chars().filter_map(|ch| if ch == decimal { Some('.') } else { ch.is_ascii_digit().then_some(ch) }).collect();
+    if let Some((whole, tail)) = number.split_once('.')
+        && let Some((fraction, _)) = tail.split_once('.')
+    {
+        // The measured comma case drops a half fraction and alerts. Other repeated separators still reject the edit.
+        if decimal != ',' || fraction != "5" {
+            return None;
+        }
+        // Feed the whole-number rule a fraction small enough to round back to the whole part with an alert.
+        return whole.parse::<f64>().ok().map(|value| value + 0.25);
+    }
+    number.parse().ok()
 }
 
 /// The Preserve Transparency that Fill's or Stroke's `target` (as `edit.fill` takes it) forces: off on the Background
@@ -133,24 +143,3 @@ pub(crate) fn blending_params(fields: &DialogFields) -> Map<String, Value> {
 
 #[cfg(test)]
 mod document_modes_tests;
-
-/// The Opacity row's reading of typed text (#17484): every character that is neither an ASCII digit nor the region's
-/// decimal symbol `decimal` is dropped first, so the other separator is ignored ("12.3" on a comma region is 123). A
-/// second decimal symbol ends the number and drops the fraction read so far: the whole part is then returned with a
-/// fraction under one half, which the row's whole-number rule rounds back to it with the integer alert, as measured
-/// ("1,5,3" is 1). `None` for text without a digit, which brings the previous value back without an alert.
-pub(crate) fn opacity_typed(text: &str, decimal: char) -> Option<f64> {
-    /// What a number cut short by a second decimal symbol carries, so it is a fraction that rounds down.
-    const CUT_SHORT: f64 = 0.25;
-    let kept: String = text.chars().filter(|&c| c.is_ascii_digit() || c == decimal).collect();
-    if !kept.chars().any(|c| c.is_ascii_digit()) {
-        return None;
-    }
-    let mut parts = kept.split(decimal);
-    let whole = parts.next().filter(|w| !w.is_empty()).unwrap_or("0");
-    let fraction = parts.next().unwrap_or("");
-    if parts.next().is_some() {
-        return whole.parse::<f64>().ok().map(|w| w + CUT_SHORT);
-    }
-    format!("{whole}.{fraction}").parse::<f64>().ok().filter(|v| v.is_finite())
-}
