@@ -136,5 +136,5 @@ fn stroke_opacity_ignores_the_other_separator() {
 
 #[test]
 fn a_region_with_a_different_decimal_symbol_keeps_the_standard_reader() {
-    check_rows(&mut dialog(fill, '٫', '٬'), "Fill", &[("12.3", 40.0, false), ("12٫5", 13.0, true), ("1٬000", 100.0, true)]);
+    check_rows(&mut dialog(fill, ':', '\''), "Fill", &[("12.3", 40.0, false), ("12:5", 13.0, true), ("1'000", 100.0, true)]);
 }
