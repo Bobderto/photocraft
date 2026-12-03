@@ -2896,7 +2896,15 @@ fn pattern_cache_tracks_default_pixels() {
         assert_eq!(pat.surface.tiles().count(), 0);
         d.layers.push(Layer::new(
             "pattern",
-            LayerContent::Fill(Fill::Pattern { name: pat.name.clone(), id: pat.id.clone(), scale: 1.0, angle: 0.0, link: true, phase: (0.0, 0.0) }),
+            LayerContent::Fill(Fill::Pattern {
+                name: pat.name.clone(),
+                id: pat.id.clone(),
+                scale: 1.0,
+                angle: 0.0,
+                link: true,
+                phase: (0.0, 0.0),
+                selection_origin: None,
+            }),
         ));
         d.patterns.push(pat.clone());
         check(&mut g, &d, &format!("red default {depth:?}"));
@@ -2917,7 +2925,15 @@ fn pattern_fill_doc(name: &str, side: u32) -> Document {
     let pat = Pattern::new(name, photocraft_raster::Surface::with_default(PixelFormat::RGBA8, &[1.0, 0.0, 0.0, 1.0]), side, side);
     d.layers.push(Layer::new(
         "pattern",
-        LayerContent::Fill(Fill::Pattern { name: pat.name.clone(), id: pat.id.clone(), scale: 1.0, angle: 0.0, link: true, phase: (0.0, 0.0) }),
+        LayerContent::Fill(Fill::Pattern {
+            name: pat.name.clone(),
+            id: pat.id.clone(),
+            scale: 1.0,
+            angle: 0.0,
+            link: true,
+            phase: (0.0, 0.0),
+            selection_origin: None,
+        }),
     ));
     d.patterns.push(pat);
     d
@@ -2958,7 +2974,15 @@ fn a_pattern_too_large_for_a_gpu_texture_falls_back_to_the_cpu() {
     assert!(pat.is_paintable());
     d.layers.push(Layer::new(
         "pattern",
-        LayerContent::Fill(Fill::Pattern { name: pat.name.clone(), id: pat.id.clone(), scale: 1.0, angle: 0.0, link: true, phase: (0.0, 0.0) }),
+        LayerContent::Fill(Fill::Pattern {
+            name: pat.name.clone(),
+            id: pat.id.clone(),
+            scale: 1.0,
+            angle: 0.0,
+            link: true,
+            phase: (0.0, 0.0),
+            selection_origin: None,
+        }),
     ));
     d.patterns.push(pat);
     assert!(render_to_vec(&mut g.comp, &g.device, &g.queue, &d, d.bounds()).is_err(), "the GPU path declines it");
@@ -3005,7 +3029,15 @@ fn pattern_cache_tracks_source_format_and_cow_tiles() {
     let mut d = Document::new("pattern formats", Size::new(8, 6), ColorMode::Rgb, SampleType::F32);
     d.layers.push(Layer::new(
         "pattern",
-        LayerContent::Fill(Fill::Pattern { name: pat.name.clone(), id: pat.id.clone(), scale: 1.0, angle: 0.0, link: true, phase: (0.0, 0.0) }),
+        LayerContent::Fill(Fill::Pattern {
+            name: pat.name.clone(),
+            id: pat.id.clone(),
+            scale: 1.0,
+            angle: 0.0,
+            link: true,
+            phase: (0.0, 0.0),
+            selection_origin: None,
+        }),
     ));
     let mut previous = None;
     for fmt in [PixelFormat::RGBA32F, PixelFormat::new(ColorMode::Lab, SampleType::F32, true), PixelFormat::RGBA16, PixelFormat::RGBA8] {
@@ -3045,10 +3077,16 @@ fn pattern_cache_tracks_source_format_and_cow_tiles() {
 fn pattern_fill_layers() {
     let Some(mut g) = gpu() else { return };
     let pat = checker_pattern();
-    for (link, scale, angle, masked) in [(true, 1.0, 0.0, false), (false, 0.7, 25.0, true), (true, 1.6, -40.0, false), (true, 0.3, 10.0, false)] {
+    for (link, scale, angle, masked, selection_origin) in [
+        (true, 1.0, 0.0, false, None),
+        (false, 0.7, 25.0, true, None),
+        (true, 1.6, -40.0, false, None),
+        (true, 0.3, 10.0, false, None),
+        (true, 1.6, -40.0, true, Some((5, 5))),
+    ] {
         let mut d = base_doc(70, 50);
         d.patterns.push(pat.clone());
-        let fill = Fill::Pattern { name: pat.name.clone(), id: pat.id.clone(), scale, angle, link, phase: (3.0, -2.0) };
+        let fill = Fill::Pattern { name: pat.name.clone(), id: pat.id.clone(), scale, angle, link, phase: (3.0, -2.0), selection_origin };
         let mut l = Layer::new("pat", LayerContent::Fill(fill));
         l.opacity = 0.85;
         l.blend = BlendMode::Overlay;
@@ -3064,7 +3102,15 @@ fn pattern_fill_layers() {
         d.layers.push(fx);
         let mut missing = l;
         missing.id = photocraft_doc::LayerId::fresh();
-        missing.content = LayerContent::Fill(Fill::Pattern { name: "nope".into(), id: "nope".into(), scale: 1.0, angle: 0.0, link: true, phase: (0.0, 0.0) });
+        missing.content = LayerContent::Fill(Fill::Pattern {
+            name: "nope".into(),
+            id: "nope".into(),
+            scale: 1.0,
+            angle: 0.0,
+            link: true,
+            phase: (0.0, 0.0),
+            selection_origin: None,
+        });
         d.layers.push(missing);
         fx_check(&mut g, &d, &format!("pattern fill link {link} scale {scale} angle {angle}"));
     }
@@ -3080,7 +3126,7 @@ fn rgb_patterns_paint_in_the_document_mode() {
         let mut d = Document::new("m", Size::new(60, 40), mode, SampleType::U8);
         d.layers.push(noise_layer("bg", fmt, Rect::new(0, 0, 60, 40), 63, 0.0));
         d.patterns.push(pat.clone());
-        let fill = Fill::Pattern { name: pat.name.clone(), id: pat.id.clone(), scale: 1.0, angle: 0.0, link: true, phase: (0.0, 0.0) };
+        let fill = Fill::Pattern { name: pat.name.clone(), id: pat.id.clone(), scale: 1.0, angle: 0.0, link: true, phase: (0.0, 0.0), selection_origin: None };
         let mut l = Layer::new("pat", LayerContent::Fill(fill));
         l.mask = Some(mask(Rect::new(0, 0, 30, 40), 64, 0.0));
         d.layers.push(l);

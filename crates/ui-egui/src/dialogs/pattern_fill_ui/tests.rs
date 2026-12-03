@@ -150,7 +150,7 @@ fn an_imported_out_of_range_fill_keeps_its_fields_when_the_phase_changes() {
         let LayerContent::Fill(Fill::Pattern { name, id: pattern, .. }) = &doc.layer(id).unwrap().content else { panic!() };
         let (name, pattern) = (name.clone(), pattern.clone());
         doc.layer_mut(id).unwrap().content =
-            LayerContent::Fill(Fill::Pattern { name, id: pattern, scale: 20.0, angle: 300.0, link: true, phase: (2.5, -3.25) });
+            LayerContent::Fill(Fill::Pattern { name, id: pattern, scale: 20.0, angle: 300.0, link: true, phase: (2.5, -3.25), selection_origin: None });
     }
     let before = app.session.active().unwrap().doc.clone();
     let count = steps(&app);

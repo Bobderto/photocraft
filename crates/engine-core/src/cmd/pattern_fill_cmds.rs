@@ -23,7 +23,7 @@ fn bad(msg: impl Into<String>) -> EngineError {
 /// The pattern fill `p` asks for, each param optional and defaulting to `base`. Returns the new
 /// fill and the pattern to copy into the document (when `pattern` was given).
 fn edited(s: &Session, base: &Fill, p: &Value) -> Result<(Fill, Option<Pattern>)> {
-    let Fill::Pattern { name, scale, id, angle, link, phase } = base else { return Err(bad("the target must be a Pattern Fill layer")) };
+    let Fill::Pattern { name, scale, id, angle, link, phase, selection_origin } = base else { return Err(bad("the target must be a Pattern Fill layer")) };
     let num = |k: &str, (min, max): (f64, f64)| -> Result<Option<f32>> {
         match p.get(k) {
             None | Some(Value::Null) => Ok(None),
@@ -62,7 +62,7 @@ fn edited(s: &Session, base: &Fill, p: &Value) -> Result<(Fill, Option<Pattern>)
         Some(pat) => (pat.name.clone(), pat.id.clone()),
         None => (name.clone(), id.clone()),
     };
-    Ok((Fill::Pattern { name, scale, id, angle, link, phase }, pat))
+    Ok((Fill::Pattern { name, scale, id, angle, link, phase, selection_origin: *selection_origin }, pat))
 }
 
 /// The target layer and the fill `p` gives it, checked against the active document.
@@ -182,10 +182,16 @@ mod tests {
             let r = s.execute(SET, json!({"layer": id.0, "pattern": "Bricks", "scale": 250, "angle": -45, "link": false, "phase": [3, -4]})).unwrap();
             assert_eq!(r["scale"], json!(250.0));
             let bricks = crate::pattern_cmds::resolve(&s, "Bricks").unwrap();
-            assert_eq!(
-                fill(&s, id),
-                Fill::Pattern { name: bricks.name.clone(), scale: 2.5, id: bricks.id.clone(), angle: -45.0, link: false, phase: (3.0, -4.0) }
-            );
+            let expected = Fill::Pattern {
+                name: bricks.name.clone(),
+                scale: 2.5,
+                id: bricks.id.clone(),
+                angle: -45.0,
+                link: false,
+                phase: (3.0, -4.0),
+                selection_origin: Some((2, 2)),
+            };
+            assert_eq!(fill(&s, id), expected);
             let st = s.active().unwrap();
             assert_eq!(st.history.entries().len(), count + 1);
             assert!(st.doc.patterns.iter().any(|p| p.id == bricks.id), "the new pattern is copied into the document");
@@ -198,7 +204,7 @@ mod tests {
             s.undo();
             assert_eq!(*s.active().unwrap().doc, *before);
             s.redo();
-            assert_eq!(fill(&s, id), Fill::Pattern { name: bricks.name.clone(), scale: 2.5, id: bricks.id, angle: -45.0, link: false, phase: (3.0, -4.0) });
+            assert_eq!(fill(&s, id), expected);
             let count = s.active().unwrap().history.entries().len();
             s.execute(SET, json!({"scale": 250, "angle": -45})).unwrap();
             assert_eq!(s.active().unwrap().history.entries().len(), count, "an unchanged fill is not a history step");

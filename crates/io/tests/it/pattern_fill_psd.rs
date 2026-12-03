@@ -27,7 +27,7 @@ fn checker() -> Pattern {
 fn doc(mode: ColorMode, depth: SampleType) -> Document {
     let mut d = Document::new("p", Size::new(40, 24), mode, depth);
     d.patterns.push(checker());
-    let fill = Fill::Pattern { name: "Checker".into(), scale: 1.0, id: checker().id, angle: 0.0, link: true, phase: (0.0, 0.0) };
+    let fill = Fill::Pattern { name: "Checker".into(), scale: 1.0, id: checker().id, angle: 0.0, link: true, phase: (0.0, 0.0), selection_origin: None };
     d.layers.push(Layer::new("Pattern Fill 1", LayerContent::Fill(fill)));
     d
 }

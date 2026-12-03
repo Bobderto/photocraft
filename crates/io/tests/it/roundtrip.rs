@@ -294,7 +294,15 @@ fn gradient_and_pattern_fills_roundtrip() {
     ));
     d.layers.push(Layer::new(
         "pat",
-        LayerContent::Fill(Fill::Pattern { name: "Dots".into(), scale: 0.5, id: String::new(), angle: 0.0, link: true, phase: (0.0, 0.0) }),
+        LayerContent::Fill(Fill::Pattern {
+            name: "Dots".into(),
+            scale: 0.5,
+            id: String::new(),
+            angle: 0.0,
+            link: true,
+            phase: (0.0, 0.0),
+            selection_origin: None,
+        }),
     ));
     let back = roundtrip(&d);
     assert_docs_eq(&d, &back);

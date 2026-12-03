@@ -327,7 +327,7 @@ fn fills_roundtrip() {
             align: false,
             interpolation: None,
         },
-        Fill::Pattern { name: "Bubbles".into(), scale: 0.5, id: "abc".into(), angle: 30.0, link: false, phase: (3.0, -2.0) },
+        Fill::Pattern { name: "Bubbles".into(), scale: 0.5, id: "abc".into(), angle: 30.0, link: false, phase: (3.0, -2.0), selection_origin: Some((7, 3)) },
     ] {
         let (k, d) = write_fill(&f);
         let back = parse_fill(&k, &d).unwrap();

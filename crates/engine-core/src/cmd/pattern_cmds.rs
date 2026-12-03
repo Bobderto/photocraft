@@ -373,9 +373,18 @@ pub(crate) fn insert_fill_layer(
 ) -> Result<photocraft_doc::LayerId> {
     let (scale, angle, link, phase) = placement("layer.newFillLayer.pattern", p)?;
     ensure_in_doc(doc, pat);
-    let fill = Fill::Pattern { name: pat.name.clone(), scale, id: pat.id.clone(), angle, link, phase };
+    let fill = Fill::Pattern { name: pat.name.clone(), scale, id: pat.id.clone(), angle, link, phase, selection_origin: None };
     let mut l = Layer::new(doc.next_layer_name("Pattern Fill"), LayerContent::Fill(fill));
+    let had_selection = doc.selection.is_some();
     crate::commands::mask_new_layer(doc, &mut l, p, "layer.newFillLayer.pattern", default_mask)?;
+    if had_selection && doc.selection.is_none() {
+        let frame = photocraft_compose::fill_frame(&l, doc.bounds());
+        if let LayerContent::Fill(Fill::Pattern { selection_origin, .. }) = &mut l.content
+            && (frame.x0, frame.y0) != (0, 0)
+        {
+            *selection_origin = Some((frame.x0, frame.y0));
+        }
+    }
     // Like Photoshop, an empty pixel layer selected becomes the fill layer instead of getting one
     // above it; it keeps its place, opacity and blending, and a name the user gave it.
     if let Some(id) = *active

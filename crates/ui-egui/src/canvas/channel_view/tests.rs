@@ -642,7 +642,7 @@ fn feathered_masks_keep_the_full_resolution_composite() {
 #[test]
 fn uncached_pattern_fills_keep_the_full_resolution_composite() {
     use photocraft_doc::{Fill, FillCache, Layer, LayerContent};
-    let pattern = Fill::Pattern { name: "p".into(), scale: 1.0, id: "p".into(), angle: 0.0, link: true, phase: (0.0, 0.0) };
+    let pattern = Fill::Pattern { name: "p".into(), scale: 1.0, id: "p".into(), angle: 0.0, link: true, phase: (0.0, 0.0), selection_origin: None };
     let mut doc = spot_doc(ColorMode::Rgb, photocraft_color::SampleType::U8, 1.0, 1.0);
     doc.layers.push(Layer::group("group", vec![Layer::new("pattern", LayerContent::Fill(pattern.clone()))]));
     assert!(!proxy_matches(&doc));

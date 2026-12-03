@@ -221,6 +221,7 @@ pub(super) fn parse_fill(v: &Value) -> std::result::Result<Option<Fill>, String>
             angle: 0.0,
             link: true,
             phase: (0.0, 0.0),
+            selection_origin: None,
         }));
     }
     Err(format!("unrecognised fill {v}"))

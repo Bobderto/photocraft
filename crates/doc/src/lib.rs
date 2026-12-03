@@ -389,6 +389,10 @@ pub enum Fill {
         /// Phase (origin offset) in pixels.
         #[serde(default)]
         phase: (f32, f32),
+        /// Initial top-left of a selection used as the layer mask. A linked pattern starts at
+        /// the document origin and follows subsequent changes of the mask frame from this point.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        selection_origin: Option<(i32, i32)>,
     },
 }
 
@@ -475,8 +479,8 @@ impl std::hash::Hash for Fill {
                     }
                 }
             }
-            Fill::Pattern { name, scale, id, angle, link, phase } => {
-                (name, id, link).hash(h);
+            Fill::Pattern { name, scale, id, angle, link, phase, selection_origin } => {
+                (name, id, link, selection_origin).hash(h);
                 [*scale, *angle, phase.0, phase.1].map(bits).hash(h);
             }
         }

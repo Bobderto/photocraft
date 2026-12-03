@@ -25,7 +25,7 @@ fn doc(depth: SampleType, names: &[&str]) -> Document {
     let mut d = Document::new("p", Size::new(40, 24), ColorMode::Rgb, depth);
     for name in names {
         let p = pattern(name);
-        let fill = Fill::Pattern { name: (*name).into(), scale: 1.0, id: p.id.clone(), angle: 0.0, link: true, phase: (0.0, 0.0) };
+        let fill = Fill::Pattern { name: (*name).into(), scale: 1.0, id: p.id.clone(), angle: 0.0, link: true, phase: (0.0, 0.0), selection_origin: None };
         d.patterns.push(p);
         d.layers.push(Layer::new(format!("Fill {name}"), LayerContent::Fill(fill)));
     }

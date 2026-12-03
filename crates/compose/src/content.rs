@@ -132,7 +132,7 @@ fn render_fill_with<A: BufferAlloc>(
             gradient_fill::render_quantized_into(fill, rect, frame, quantum, &mut buffer.px);
             Ok(buffer)
         }
-        Fill::Pattern { name, id, scale, angle, link, phase } => {
+        Fill::Pattern { name, id, scale, angle, link, phase, .. } => {
             let mut buffer = alloc.filled(rect, [0.0; 4])?;
             if let Some(tile) = patterns.get(id, name) {
                 pattern::render_into(&tile, &pattern::Placement::new(frame, *link, *phase, *scale, *angle), rect, &mut buffer.px);
@@ -155,15 +155,16 @@ fn surface_to_scratch_with<A: BufferAlloc>(s: &Surface, rect: Rect, alloc: &A) -
     Ok(buf)
 }
 
-/// The frame a fill layer's gradient is laid out in ("Align with layer", Photoshop's default):
-/// the layer's bounds, i.e. the area its masks reveal: a hide-all pixel mask's painted area, or
-/// the vector mask's path; otherwise the canvas.
+/// The frame a fill layer is laid out in: the area its masks reveal, or the canvas.
+/// A pattern created from a selection uses the original mask corner as its reference, so a
+/// linked pattern begins at the document origin and then follows the frame's movement.
 pub fn fill_frame(layer: &Layer, canvas: Rect) -> Rect {
     let mut frame = canvas;
     // "Align with layer" off: the canvas (the Gradient tool's live gradients).
     if let LayerContent::Fill(Fill::Gradient { align: false, .. }) = &layer.content {
         return frame;
     }
+    let mut selection_origin = None;
     if let Some(m) = &layer.mask
         && m.enabled
         && m.surface.default_pixel().first().is_some_and(|v| *v <= 0.0)
@@ -171,6 +172,9 @@ pub fn fill_frame(layer: &Layer, canvas: Rect) -> Rect {
         let b = bounds::content_bounds(&m.surface).intersect(&canvas);
         if !b.is_empty() {
             frame = b;
+            if let LayerContent::Fill(Fill::Pattern { link: true, selection_origin: origin, .. }) = &layer.content {
+                selection_origin = *origin;
+            }
         }
     }
     if let Some(vm) = &layer.vector_mask
@@ -183,7 +187,10 @@ pub fn fill_frame(layer: &Layer, canvas: Rect) -> Rect {
             frame = b;
         }
     }
-    frame
+    match selection_origin {
+        Some((x, y)) => frame.translate(x.saturating_neg(), y.saturating_neg()),
+        None => frame,
+    }
 }
 
 /// A fill layer's content over `canvas`, laid out in the frame its masks give it (as the

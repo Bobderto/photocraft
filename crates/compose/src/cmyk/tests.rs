@@ -910,7 +910,7 @@ fn stage_two_layers_that_stay_on_the_rgb_compositor() {
     };
     // A pattern fill without rendered pixels.
     let mut d = base();
-    let p = photocraft_doc::Fill::Pattern { name: "p".into(), scale: 1.0, id: "p".into(), angle: 0.0, link: true, phase: (0.0, 0.0) };
+    let p = photocraft_doc::Fill::Pattern { name: "p".into(), scale: 1.0, id: "p".into(), angle: 0.0, link: true, phase: (0.0, 0.0), selection_origin: None };
     d.layers.push(Layer::new("p", LayerContent::Fill(p)));
     assert!(!supports(&d), "uncached pattern fill");
     // Type rendered in RGB (not the document's model).

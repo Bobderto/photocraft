@@ -584,7 +584,11 @@ pub fn fill_from_desc(key: &[u8; 4], d: &Descriptor) -> Option<Fill> {
             let (name, id) = pattern_ref(d);
             let scale = num(d.get("Scl ")).map_or(1.0, |v| v as f32 / 100.0);
             let (angle, link, phase) = pattern_placement(d);
-            Some(Fill::Pattern { name, scale, id, angle, link, phase })
+            let selection_origin = get_desc(d, "pcPatternSelectionOrigin").and_then(|point| match (point.get("Hrzn"), point.get("Vrtc")) {
+                (Some(Value::Integer(x)), Some(Value::Integer(y))) if *x >= 0 && *y >= 0 => Some((*x, *y)),
+                _ => None,
+            });
+            Some(Fill::Pattern { name, scale, id, angle, link, phase, selection_origin })
         }
         _ => None,
     }
@@ -629,10 +633,17 @@ pub fn fill_to_desc(f: &Fill) -> ([u8; 4], Descriptor) {
             }
             (*b"GdFl", d)
         }
-        Fill::Pattern { name, scale, id, angle, link, phase } => {
-            let d = Descriptor::new("null")
+        Fill::Pattern { name, scale, id, angle, link, phase, selection_origin } => {
+            let mut d = Descriptor::new("null")
                 .with("Scl ", Value::UnitFloat { unit: *b"#Prc", value: f64::from(scale * 100.0) })
                 .with("Ptrn", Value::Descriptor(pattern_ref_desc(name, id)));
+            // Keep the original selection frame when an editable PSD is reopened.
+            if let Some((x, y)) = selection_origin {
+                d = d.with(
+                    "pcPatternSelectionOrigin",
+                    Value::Descriptor(Descriptor::new("Pnt ").with("Hrzn", Value::Integer(*x)).with("Vrtc", Value::Integer(*y))),
+                );
+            }
             (*b"PtFl", with_pattern_placement(d, *angle, *link, *phase))
         }
     }
