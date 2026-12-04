@@ -302,6 +302,10 @@ fn window_title_bar(ui: &mut egui::Ui, title: Title) -> Option<ShownBar> {
 #[path = "floating_title_bar_icon_tests.rs"]
 mod floating_title_bar_icon_tests;
 
+#[cfg(test)]
+#[path = "activate_raises_floating_window_tests.rs"]
+mod activate_raises_floating_window_tests;
+
 /// A floating document window's title bar as this pass showed it.
 struct ShownBar {
     /// Its rect, in the window's points.

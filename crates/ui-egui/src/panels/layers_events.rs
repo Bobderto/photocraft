@@ -24,6 +24,10 @@ pub(crate) mod tests;
 #[cfg(test)]
 mod frame_drop_filled_tests;
 
+#[cfg(test)]
+#[path = "layers_opacity_history_merge_tests.rs"]
+mod layers_opacity_history_merge_tests;
+
 fn egui_mods(m: Mods) -> egui::Modifiers {
     egui::Modifiers { alt: m.alt, ctrl: m.ctrl, shift: m.shift, mac_cmd: false, command: m.cmd || m.ctrl }
 }
