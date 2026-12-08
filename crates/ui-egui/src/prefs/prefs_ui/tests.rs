@@ -2029,6 +2029,28 @@ fn the_gpu_backend_choice_shows_on_every_system() {
     assert_eq!(h.state().session.prefs().performance.gpu_backend, backend, "the chosen backend is saved");
 }
 
+/// The system picker is usable on Windows. Its preference still round-trips on other platforms.
+#[test]
+fn the_color_picker_preference_is_visible_only_where_the_system_picker_works() {
+    use egui::accesskit::Role;
+    use egui_kittest::kittest::{NodeT, Queryable};
+    let _language = crate::i18n::language_scope(crate::i18n::Lang::EN);
+    let (_, files) = app_with_store();
+    let mut h = prefs_harness(&files, "general", vec2(1280.0, 800.0), |app| {
+        app.run("prefs.set", json!({"path": "general.colorPicker", "value": "system"})).unwrap();
+    });
+
+    let is_picker_label = |label: &str| label.trim_end_matches(':').eq_ignore_ascii_case("Color picker");
+    let painted_picker = painted_texts(&h).iter().any(|(text, _)| is_picker_label(text));
+    let picker_in_tree = h.query_all_by_role(Role::ComboBox).any(|node| node.accesskit_node().label().as_deref().is_some_and(is_picker_label));
+    let supported = cfg!(target_os = "windows");
+    assert_eq!(painted_picker, supported, "Color Picker is visible only where the system picker works");
+    assert_eq!(picker_in_tree, supported, "Color Picker is exposed to assistive technology only on Windows");
+    h.get_by_label("OK").click();
+    h.run_steps(4);
+    assert_eq!(h.state_mut().run("prefs.get", json!({"path": "general.colorPicker"})).unwrap(), json!("system"));
+}
+
 // --- the window's frame (#17014) -----------------------------------------------------------------------------------
 
 /// The page the open Preferences window shows, as `ui.inspect` reads it.

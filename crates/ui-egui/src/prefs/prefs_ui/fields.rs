@@ -138,11 +138,10 @@ pub(super) fn rules(ctx: &egui::Context) -> Vec<SettingRule> {
             } else if default.is_string() && prefs::is_color(&path) {
                 tweak(&mut rules, &path, |r| r.color());
             }
-            if prefs::HIDDEN_UNTIL_IMPLEMENTED.contains(&path.as_str()) {
-                tweak(&mut rules, &path, |r| r.hidden());
-            }
             if prefs::LINUX_ONLY.contains(&path.as_str()) {
                 tweak(&mut rules, &path, |r| r.linux_only());
+            } else if prefs::is_hidden(&path) {
+                tweak(&mut rules, &path, |r| r.hidden());
             }
             if read_at_launch(&path) {
                 tweak(&mut rules, &path, |r| r.restart());
