@@ -625,3 +625,31 @@ fn auto_blend_stack_depth_map() {
         }
     }
 }
+
+#[test]
+fn panorama_refuses_a_constant_fallback_for_an_oversized_vector_mask() {
+    let mut s = crate::session();
+    s.execute("file.new", json!({"width":7000,"height":6500,"background":"transparent"})).unwrap();
+    let id = s.active().unwrap().active_layer.unwrap();
+    s.edit("Sparse corners", |doc, _| {
+        let surface = doc.layer_mut(id).unwrap().surface_mut().unwrap();
+        for (x, y) in [(0, 0), (6999, 6499)] {
+            surface.fill_rect(Rect::new(x, y, x + 1, y + 1), &[1.; 4]);
+        }
+        Ok(())
+    })
+    .unwrap();
+    let path = json!({"subpaths":[{"closed":true,"knots":[[0,0],[7000,0],[7000,6500],[0,6500]]}]});
+    s.execute("layer.vectorMask.add", json!({"layer":id.0, "path":path})).unwrap();
+    let doc = &s.active().unwrap().doc;
+    let layer = doc.layer(id).unwrap();
+    assert!(panorama_mask(layer, doc.bounds()).is_err());
+    let clipped = panorama_mask(layer, Rect::new(0, 0, 32, 32)).unwrap().unwrap();
+    assert!(clipped.pixel(10, 10)[0] > 0.99);
+
+    let other = texture_layer(&mut s, "Other", 0, 0);
+    select(&mut s, &[id, other]);
+    let error = s.execute("edit.autoBlendLayers", json!({"method":"panorama", "seamlessTones": false})).unwrap_err();
+    assert!(error.to_string().contains("vector mask"), "{error}");
+    assert!(s.active().unwrap().doc.layer(id).unwrap().mask.is_none());
+}

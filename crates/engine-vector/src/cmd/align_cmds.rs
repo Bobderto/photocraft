@@ -285,6 +285,19 @@ fn blend_bytes_per_pixel(layers: u64, channels: u64, fuse: bool) -> u64 {
 /// Auto-Blend's buffers, for allocation errors.
 const BLEND_BUFFERS: &str = "Auto-Blend Layers";
 
+/// The seam replaces the pixel mask. Only the retained vector mask affects coverage.
+fn panorama_mask(layer: &Layer, area: Rect) -> Result<Option<Surface>> {
+    use photocraft_vector::feather::{feather_sigma, path_area};
+    let Some(mask) = layer.vector_mask.as_ref().filter(|mask| mask.enabled) else { return Ok(None) };
+    let bounds = layer.surface().ok_or(EngineError::NoLayer(layer.id))?.content_bounds().intersect(&area);
+    let working = path_area(&mask.path, feather_sigma(mask.feather)).intersect(&bounds);
+    if !photocraft_compose::masks::mask_area_fits(working) {
+        return Err(EngineError::Other("Auto-Blend cannot render this vector mask at full coverage. Blend a smaller area.".into()));
+    }
+    let vector_only = Layer { mask: None, ..layer.clone() };
+    Ok(photocraft_compose::masks::combined_mask(&vector_only, bounds))
+}
+
 fn auto_blend(s: &mut Session, p: &Value) -> Result<Value> {
     let cmd = "edit.autoBlendLayers";
     if has_type_or_smart_object(s) {
@@ -359,6 +372,13 @@ fn auto_blend(s: &mut Session, p: &Value) -> Result<Value> {
             area.height()
         )));
     }
+    // Check every mask before allocating the dense blend buffers. A constant fallback
+    // could give the whole overlap to a layer that the actual mask hides.
+    let masks = if vector_masks > 0 {
+        ids.iter().map(|id| panorama_mask(doc.layer(*id).ok_or(EngineError::NoLayer(*id))?, area)).collect::<Result<Vec<_>>>()?
+    } else {
+        Vec::new()
+    };
     let (w, h) = (area.width() as usize, area.height() as usize);
     let mut imgs: Vec<Vec<f32>> = Vec::new();
     let mut luma: Vec<Vec<f32>> = Vec::new();
@@ -399,19 +419,6 @@ fn auto_blend(s: &mut Session, p: &Value) -> Result<Value> {
         let order = seam_order(&surfs, 0);
         // Seamless Tones and Colors also evens out exposure and colour between the layers (gain
         // compensation over their overlaps), as in Photomerge.
-        // The new seam replaces any pixel mask; the original vector mask still clips the layer.
-        let masks: Vec<_> = ids
-            .iter()
-            .zip(&surfs)
-            .map(|(id, surface)| {
-                let layer = doc.layer(*id)?;
-                if !layer.vector_mask.as_ref().is_some_and(|mask| mask.enabled) {
-                    return None;
-                }
-                let vector_only = Layer { mask: None, ..layer.clone() };
-                photocraft_compose::masks::combined_mask(&vector_only, surface.content_bounds().intersect(&area))
-            })
-            .collect();
         let opt = BlendOptions { seamless, gains: seamless, geometry: None, masks: &masks, budget: None };
         let b = seam_blend(surfs, area, &order, opt, None)?;
         let weights: Vec<Vec<f32>> = b.layers.iter().map(|(_, m)| m.read_region(area)).collect();
