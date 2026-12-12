@@ -250,14 +250,16 @@ pub(crate) struct RasterConversion {
 
 impl RasterConversion {
     pub(crate) fn new(src: &Document, output: PixelFormat, destination: &Profile) -> Result<Option<Self>> {
-        let source = raster_profile(src);
+        Self::from_profile(src.pixel_format(), &raster_profile(src), output, destination)
+    }
+
+    pub(super) fn from_profile(mut input: PixelFormat, source: &Profile, output: PixelFormat, destination: &Profile) -> Result<Option<Self>> {
         if source.same_bytes(destination) {
             return Ok(None);
         }
-        let transform = Transform::new(&source, destination, craft_cms::Intent::RelativeColorimetric, true)
+        let transform = Transform::new(source, destination, craft_cms::Intent::RelativeColorimetric, true)
             .map_err(|e| other(format!("can't convert the smart object's colours: {e}")))?;
         // convert_surface keeps its input precision. Widen first, but narrow only after the transform.
-        let mut input = src.pixel_format();
         if output.sample.bits() > input.sample.bits() {
             input.sample = output.sample;
         }

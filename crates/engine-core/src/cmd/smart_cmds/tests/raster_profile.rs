@@ -139,3 +139,24 @@ fn converted_inks_and_lab_survive_source_eviction_and_translation() {
         assert!(moved == original, "{mode}: a cold translation changed the stored channels");
     }
 }
+
+#[test]
+fn mean_stack_uses_tagged_cmyk_frames_in_srgb() {
+    let mut s = crate::session();
+    s.execute("file.new", json!({"width":8, "height":8,"mode":"cmyk","depth":8,"background":"transparent"})).unwrap();
+    s.execute("edit.assignProfile", json!({"profile":"coated-fogra39"})).unwrap();
+    s.edit("Paint inks", |doc, _| {
+        let bounds = doc.bounds();
+        doc.layers[0].surface_mut().unwrap().fill_rect(bounds, &[1.0, 0.6, 0.1, 0.35, 1.0]);
+        Ok(())
+    })
+    .unwrap();
+    let src = &s.active().unwrap().doc;
+    let expected = photocraft_compose::render_layer_in(src, &src.layers[0], src.bounds()).px[0];
+    let source = SmartSource::Embedded { file_name: "inks.pcraft".into(), bytes: Arc::new(encode_source(src).unwrap()) };
+    let mut sm = SmartObject::new(source, Affine::IDENTITY, None);
+    sm.stack_mode = Some(photocraft_doc::StackMode::Mean);
+    let dst = decode_source("colour.png", &png()).unwrap();
+    let actual = render(&dst, &sm).unwrap().unwrap().rgba(2, 2);
+    assert!(max_diff(&[expected], &[actual]) <= 1.1 / 255.0, "expected {expected:?}, got {actual:?}");
+}

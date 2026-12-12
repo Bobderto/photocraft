@@ -51,6 +51,9 @@ fn stack_image_classified(
             return Err(EngineError::Other("the SVG has too many shapes for Stack Mode at this size".into()));
         }
     }
+    // CMYK layers are rendered to sRGB for the stack statistics. Respect the embedded
+    // separation here and convert the combined RGB values directly to the destination.
+    let cmyk = destination.is_some() && doc.mode == photocraft_color::ColorMode::Cmyk;
     let frames: Vec<Vec<[f32; 4]>> = layers
         .iter()
         .filter(|l| l.visible)
@@ -58,7 +61,7 @@ fn stack_image_classified(
             let mut one = l.clone();
             one.blend = BlendMode::Normal;
             one.clipped = false;
-            photocraft_compose::render_layer(&one, bounds).into_px()
+            if cmyk { photocraft_compose::render_layer_in(&doc, &one, bounds).into_px() } else { photocraft_compose::render_layer(&one, bounds).into_px() }
         })
         .collect();
     if frames.is_empty() {
@@ -79,10 +82,17 @@ fn stack_image_classified(
     };
     let buf = photocraft_compose::Buffer { rect: bounds, px: photocraft_algo::stack::combine(&frames, stat) };
     let surface = match destination {
-        Some(profile) => match RasterConversion::new(&doc, fmt, profile)? {
-            Some(conversion) => conversion.stack(&buf),
-            None => buffer_to_surface(&buf, fmt),
-        },
+        Some(profile) => {
+            let conversion = if cmyk {
+                RasterConversion::from_profile(PixelFormat::RGBA32F, craft_cms::Builtin::Srgb.profile(), fmt, profile)?
+            } else {
+                RasterConversion::new(&doc, fmt, profile)?
+            };
+            match conversion {
+                Some(conversion) => conversion.stack(&buf),
+                None => buffer_to_surface(&buf, fmt),
+            }
+        }
         None => source_surface_from_buffer(&doc, &buf, fmt)?,
     };
     let img = SourceImage { surface: Arc::new(surface), bounds };
