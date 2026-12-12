@@ -174,6 +174,13 @@ pub fn source_cache_bytes() -> usize {
     cache().iter().map(|e| e.bytes).sum()
 }
 
+/// Simulate eviction without disturbing other tests using the shared cache.
+#[cfg(test)]
+pub(super) fn evict_source(bytes: &[u8], fmt: PixelFormat) {
+    let digest = cache_key(bytes, fmt).0;
+    cache().retain(|entry| entry.key.0 != digest || entry.key.1 != fmt);
+}
+
 /// Drop every cached source composite (Edit › Purge › All, closing a document with smart
 /// objects). Returns the bytes released.
 pub fn purge_source_cache() -> usize {
@@ -282,22 +289,22 @@ pub(super) fn source_surface_from_buffer(src: &Document, buf: &photocraft_compos
     convert_source(src, fmt, raster)
 }
 
-/// `src` composited straight into `fmt` in blocks, without the full-size RGBA buffer
-/// [`photocraft_compose::flatten`] allocates (16 bytes a pixel on top of the surface).
+/// Composite in blocks unless matching CMYK or Lab needs the same full-size RGBA
+/// buffer as the original Smart Object conversion.
 pub(super) fn flattened_source(src: &Document, fmt: PixelFormat, destination: Option<&Profile>) -> Result<Surface> {
     let b = src.bounds();
     if u64::from(b.width()) * u64::from(b.height()) > photocraft_compose::MAX_RENDER_PIXELS {
         return Err(other(format!("the smart object's {}×{} contents are too large to render", b.width(), b.height())));
     }
-    if let Some(profile) = destination {
-        let conversion = RasterConversion::new(src, fmt, profile)?;
-        return Ok(composite_in_blocks(src, fmt, conversion.as_ref()));
-    }
-    // Format-only callers keep the RGBA buffer path for CMYK and Lab. The banded compositor
-    // composites in inks or L, a and b, which gives different pixels.
+    let conversion = destination.map(|profile| RasterConversion::new(src, fmt, profile)).transpose()?.flatten();
+    // layers_to_smart seeds the cache through an RGBA buffer. Without a profile change
+    // a cold render must do the same, since compositing in inks or Lab changes pixels.
     let native = |m| matches!(m, ColorMode::Cmyk | ColorMode::Lab);
-    if native(src.mode) || native(fmt.mode) {
+    if conversion.is_none() && (native(src.mode) || native(fmt.mode)) {
         return source_surface_from_buffer(src, &photocraft_compose::flatten(src), fmt);
+    }
+    if destination.is_some() {
+        return Ok(composite_in_blocks(src, fmt, conversion.as_ref()));
     }
     convert_source(src, fmt, |f| composite_in_blocks(src, f, None))
 }

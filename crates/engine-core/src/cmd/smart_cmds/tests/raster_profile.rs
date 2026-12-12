@@ -121,3 +121,21 @@ fn untagged_float_source_keeps_hdr_and_converts_before_narrowing() {
         assert!((encoded[3] - hdr[3]).abs() < 1.0 / 255.0);
     }
 }
+
+#[test]
+fn converted_inks_and_lab_survive_source_eviction_and_translation() {
+    for mode in ["cmyk", "lab"] {
+        let mut s = crate::session();
+        s.execute("file.new", json!({"width": W, "height": H, "mode": mode, "depth": 8, "background": "transparent"})).unwrap();
+        paint(&mut s);
+        convert(&mut s);
+        let sm = active_smart(&s);
+        let SmartSource::Embedded { bytes, .. } = sm.source else { panic!("expected an embedded source") };
+        let cache = sm.cache.unwrap();
+        let original = cache.read_region(Rect::new(0, 5, 40, 38));
+        super::super::source::evict_source(&bytes, cache.format());
+        s.execute("edit.transform", json!({"matrix": [1, 0, 0, 1, 1, 0]})).unwrap();
+        let moved = active_smart(&s).cache.unwrap().read_region(Rect::new(1, 5, 41, 38));
+        assert!(moved == original, "{mode}: a cold translation changed the stored channels");
+    }
+}
