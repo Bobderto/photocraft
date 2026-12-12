@@ -351,6 +351,13 @@ pub(crate) fn translate_copies(copies: &mut Document, destination: &Document, dx
 /// Bounds that can move with a cross-document copy. Fill and adjustment layers have no stored
 /// pixels, but a linked mask that hides everything outside its bounds gives them a place.
 fn copy_placement_bounds(layer: &Layer, canvas: Rect, sample: SampleType) -> Option<Rect> {
+    // A stationary mask can clip the translated content even when its own bounds
+    // are not finite. Keep the canvas fallback in the joint placement decision.
+    if matches!(&layer.content, LayerContent::Fill(_) | LayerContent::Adjustment(_) | LayerContent::Group(_))
+        && (layer.mask.as_ref().is_some_and(|m| m.enabled && !m.linked) || layer.vector_mask.as_ref().is_some_and(|m| m.enabled && !m.linked))
+    {
+        return Some(canvas);
+    }
     match &layer.content {
         LayerContent::Fill(_) | LayerContent::Adjustment(_) => {
             let feather = |bounds, radius| {
@@ -363,10 +370,6 @@ fn copy_placement_bounds(layer: &Layer, canvas: Rect, sample: SampleType) -> Opt
                 .as_ref()
                 .filter(|m| m.enabled && m.density >= 1.0 && !m.path.inverted)
                 .and_then(|m| m.path.control_bounds().map(|bounds| (m, bounds)));
-            // An unlinked mask stays in document coordinates even when the layer is translated.
-            if pixel.is_some_and(|m| !m.linked) || vector.is_some_and(|(m, _)| !m.linked) {
-                return None;
-            }
             let pixel = pixel.map(|m| feather(photocraft_compose::bounds::content_bounds(&m.surface), m.feather));
             let vector =
                 vector.map(|(m, (x0, y0, x1, y1))| feather(Rect::new(x0.floor() as i32, y0.floor() as i32, x1.ceil() as i32, y1.ceil() as i32), m.feather));

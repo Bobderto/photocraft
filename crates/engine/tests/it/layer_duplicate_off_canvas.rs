@@ -163,3 +163,40 @@ fn a_mask_that_reveals_the_rest_of_the_canvas_or_is_unlinked_does_not_recentre_a
         assert_eq!(r["offset"], json!([0, 0]));
     }
 }
+
+fn masked_fill(s: &mut Session, x: i32, y: i32) -> LayerId {
+    s.execute("select.rect", json!({"x": x, "y": y, "width": 40, "height": 20})).unwrap();
+    LayerId(s.execute("layer.newFillLayer.solidColor", json!({"color": "#3366cc"})).unwrap()["layer"].as_u64().unwrap())
+}
+
+#[test]
+fn stationary_masks_prevent_recentring_into_a_hole_or_out_of_a_group() {
+    for grouped in [true, false] {
+        let (mut s, _) = docs(&[]);
+        let fill = masked_fill(&mut s, 250, 150);
+        let target = if grouped { LayerId(s.execute("layer.groupLayers", json!({"layer": fill.0})).unwrap()["layer"].as_u64().unwrap()) } else { fill };
+        let path = json!({"subpaths": [{"closed": true, "knots": [[80,40], [120,40], [120,60], [80,60]]}]});
+        s.execute("layer.vectorMask.add", json!({"layer":target.0, "path":path})).unwrap();
+        s.edit("Keep the hole fixed", |doc, _| {
+            let mask = doc.layer_mut(target).unwrap().vector_mask.as_mut().unwrap();
+            mask.linked = false;
+            mask.path.inverted = true;
+            Ok(())
+        })
+        .unwrap();
+        assert_eq!(copy(&mut s, &[target], true)["offset"], json!([0, 0]));
+    }
+}
+
+#[test]
+fn stationary_masks_keep_a_mixed_selection_together() {
+    let (mut s, _) = docs(&[]);
+    let fixed = masked_fill(&mut s, 20, 20);
+    let movable = masked_fill(&mut s, 250, 150);
+    s.edit("Unlink", |doc, _| {
+        doc.layer_mut(fixed).unwrap().mask.as_mut().unwrap().linked = false;
+        Ok(())
+    })
+    .unwrap();
+    assert_eq!(copy(&mut s, &[fixed, movable], true)["offset"], json!([0, 0]));
+}
