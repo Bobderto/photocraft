@@ -172,3 +172,34 @@ fn typed_inks_reopen_in_another_document_whose_profile_differs() {
         crate::dialogs::testing::cancel(&mut app, picker).unwrap();
     }
 }
+
+#[test]
+fn sampling_in_a_reopened_tool_picker_switches_to_the_sample_profile() {
+    use crate::input::shortcut_dispatch::tests::app_harness;
+    use egui::accesskit::Role;
+    use egui_kittest::kittest::{NodeT, Queryable};
+
+    let mut app = chart(8);
+    app.run("edit.assignProfile", json!({"profile":"coated-fogra39"})).unwrap();
+    let id = color_picker_ui::open(&mut app, "foreground");
+    crate::dialogs::canvas_input::arm_dropper(&mut app, id, "foreground".into());
+    assert!(crate::dialogs::canvas_input::pick_color(&mut app, [3., 3.]));
+    crate::dialogs::testing::confirm(&mut app, id).unwrap();
+
+    app.run("edit.assignProfile", json!({"profile":"coated-cmyk"})).unwrap();
+    let mut h = app_harness(app);
+    let id = color_picker_ui::open(h.state_mut(), "foreground");
+    h.run_steps(4);
+    crate::dialogs::canvas_input::arm_dropper(h.state_mut(), id, "foreground".into());
+    assert!(crate::dialogs::canvas_input::pick_color(h.state_mut(), [11., 3.]));
+    h.run_steps(4);
+    let shown = ["Cyan", "Magenta", "Yellow", "Black"].map(|name| {
+        h.get_by_role_and_label(Role::SpinButton, name).accesskit_node().value().unwrap().trim().trim_end_matches('%').trim().parse::<u8>().unwrap()
+    });
+    assert_eq!(shown, [95, 20, 0, 0]);
+    h.get_by_label("OK").click();
+    h.run_steps(3);
+    let inks = h.state().session.tools.picked_role_cmyk(0).unwrap();
+    let pixel = h.state().session.active().unwrap().doc.layers[0].surface().unwrap().pixel(11, 3);
+    assert!(color_picker_ui::same_inks(inks, [pixel[0], pixel[1], pixel[2], pixel[3]]));
+}

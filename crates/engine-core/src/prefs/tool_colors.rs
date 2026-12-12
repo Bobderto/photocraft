@@ -68,7 +68,11 @@ pub(super) fn encode(value: &Value) -> Value {
         let association_key = rgb_key(rgb.unwrap_or_default());
         let mut links = value.get("savedRoleInks").and_then(|v| v.get(key)).and_then(Value::as_object).cloned().unwrap_or_default();
         links.insert(association_key, inks);
-        selections.insert(key.into(), json!({"color":rgba.map(|v| json!(v)).unwrap_or_else(|| defaults[key].clone()), "inks":links}));
+        let mut selection = json!({"color":rgba.map(|v| json!(v)).unwrap_or_else(|| defaults[key].clone()), "inks":links});
+        if let Some(id) = value.get("cmykProfiles").and_then(|profiles| profiles.get(key)).and_then(Value::as_str) {
+            selection["profile"] = json!(id);
+        }
+        selections.insert(key.into(), selection);
     }
     // Retain the keys read from disk for SettingsStore's known-key deletion bookkeeping.
     // A fresh tool choice writes a bounded map, so older keys are removed rather than treated as unknown.
@@ -109,6 +113,9 @@ pub(super) fn decode(value: Value) -> Value {
             .filter(|v| v.iter().all(|n| n.is_finite() && (0.0..=1.0).contains(n)))
         {
             roles[pair][role] = json!([[rgba[0], rgba[1], rgba[2]], inks]);
+            if let Some(id) = selection.get("profile").and_then(Value::as_str) {
+                decoded["cmykProfiles"][key] = json!(id);
+            }
         }
     }
     decoded["cmykRoles"] = json!(roles);
